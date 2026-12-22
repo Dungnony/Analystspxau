@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "XAUUSD Pro Analyzer v3.9 - Price Action Scalping & Gemini Vision",
+  "version": "3.10.2",
+  "description": "Scalping XAUUSD theo Price Action H4-H1-M5, lệnh STOP, SL $5-10, dự báo vùng giá từ dữ liệu quá khứ, Gemini, Zalo.",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.tradingview.com/*",
+    "https://api.binance.com/*",
+    "https://api.exchange.coinbase.com/*",
+    "https://fapi.binance.com/*",
+    "https://api.twelvedata.com/*",
+    "https://nfs.faireconomy.media/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://bot-api.zaloplatforms.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Bật/Tắt XAUUSD Pro Analyzer v3.9",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.tradingview.com/*"
+      ],
+      "js": [
+        "tv_ws_hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.tradingview.com/*"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "js": [
+        "shared.js",
+        "pa.js",
+        "engine.js",
+        "broker.js",
+        "demo.js",
+        "market.js",
+        "forecast.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

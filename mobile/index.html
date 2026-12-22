@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>XAU Pro</title>
+<meta name="theme-color" content="#0c1118">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="XAU Pro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+/*
+  VOICE  : trading terminal, calm and dense, numbers first
+  IDEA   : a pocket version of the TradingView HUD
+  COLOUR : night chart #0f1218, gold accent #f0b90b, buy #26a69a / sell #ef5350
+  TYPE   : system UI, tabular numbers for every price
+  LAYOUT : price header, TF strip, one scrolling pane, bottom tab bar
+*/
+:root {
+  --bg: #0f1218; --panel: #171b23; --panel2: #1e2330; --line: #2a3040;
+  --ink: #e6e8ee; --muted: #8b91a1; --gold: #f0b90b; --buy: #26a69a; --sell: #ef5350; --warn: #f0b90b;
+  --safe-top: env(safe-area-inset-top, 0px); --safe-bot: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; display: flex; flex-direction: column; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* header */
+header { padding: calc(var(--safe-top) + 10px) 14px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top { display: flex; align-items: center; gap: 10px; }
+.brand { font-weight: 700; color: var(--gold); letter-spacing: .02em; display: flex; align-items: center; gap: 7px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.ok { background: #00e676; box-shadow: 0 0 8px #00e676; }
+.dot.warn { background: var(--sell); box-shadow: 0 0 8px var(--sell); }
+.dot.closed { background: var(--warn); }
+.price { margin-left: auto; text-align: right; }
+.price b { font-size: 26px; display: block; line-height: 1.05; transition: color .3s; }
+.price small { color: var(--muted); font-size: 12px; }
+.up { color: var(--buy) !important; } .down { color: var(--sell) !important; }
+.tfs { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+.tfs button { flex: 1 0 auto; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); font-weight: 600; }
+.tfs button.on { background: var(--gold); border-color: var(--gold); color: #111; }
+
+main { flex: 1; overflow-y: auto; padding: 12px 12px 18px; -webkit-overflow-scrolling: touch; }
+.view { display: none; } .view.on { display: block; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.muted { color: var(--muted); } .small { font-size: 12.5px; }
+.pills { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.pill { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.hot { border-color: rgba(240,185,11,.55); color: var(--gold); }
+.pill.warn { border-color: rgba(240,185,11,.55); color: var(--warn); }
+.pill a { color: inherit; }
+
+/* signal */
+.signal { border-width: 2px; }
+.signal.buy { border-color: var(--buy); background: linear-gradient(180deg, rgba(38,166,154,.16), var(--panel) 60%); }
+.signal.sell { border-color: var(--sell); background: linear-gradient(180deg, rgba(239,83,80,.16), var(--panel) 60%); }
+.signal.news_wait { border-color: var(--sell); }
+.sig-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sig-head h2 { margin: 0; font-size: 21px; line-height: 1.2; }
+.conf { font-size: 13px; background: var(--panel2); padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+.reasons { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; }
+.reasons li { margin: 3px 0; }
+.reasons li.note { color: var(--muted); font-style: italic; list-style: none; margin-left: -18px; }
+.levels .v { font-weight: 700; font-size: 17px; }
+.v.entry { color: var(--ink); } .v.sl { color: var(--sell); } .v.tp { color: var(--buy); }
+.mtf { display: flex; gap: 6px; }
+.mtf div { flex: 1; min-width: 0; background: var(--panel2); border-radius: 8px; padding: 6px 8px; font-size: 12px; display: flex; flex-direction: column; gap: 1px; }
+.mtf div b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtf .flat { color: #f0b90b; }
+.top-mtf { margin: 0 0 8px; }
+.pattern { font-size: 13px; font-weight: 600; margin: 4px 0 2px; color: #f0b90b; }
+.pattern:empty { display: none; }
+.bull { color: var(--buy); } .bear { color: var(--sell); }
+.smc { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 13px; margin-top: 8px; }
+.smc span:nth-child(even) { text-align: right; }
+.inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+label { font-size: 12.5px; color: var(--muted); display: block; margin-bottom: 4px; }
+input[type=number], input[type=password], input[type=text], select {
+  width: 100%; min-height: 44px; padding: 8px 10px; font-size: 16px; border-radius: 9px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); outline: none;
+}
+input:focus, select:focus { border-color: var(--gold); }
+.lot { margin-top: 8px; display: flex; justify-content: space-between; font-size: 14px; }
+.lot b { color: var(--gold); }
+.actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.btn.zalo { background: #0068ff; }
+.lotc { font-size: 12px; color: var(--gold); margin-left: 4px; }
+.inline { display: flex; gap: 6px; } .inline input { flex: 1; } .inline .btn { min-height: 44px; padding: 0 10px; font-size: 13px; flex: 0 0 auto; }
+.btn { min-height: 46px; border-radius: 10px; border: 0; background: var(--panel2); font-weight: 600; font-size: 14px; }
+.btn.primary { background: #2962ff; } .btn.ai { background: #7b3fe4; } .btn.save { background: #0e8f7e; }
+.btn:disabled { opacity: .55; }
+.warnbox { display: none; border-radius: 10px; padding: 9px 11px; font-size: 13px; margin-bottom: 10px; }
+.warnbox.warn, .warnbox.closed, .warnbox.info { display: block; }
+.warnbox.warn { background: rgba(239,83,80,.15); border: 1px solid rgba(239,83,80,.55); color: #ff8a80; }
+.warnbox.closed, .warnbox.info { background: rgba(240,185,11,.1); border: 1px solid rgba(240,185,11,.45); color: var(--warn); }
+.foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+/* chart */
+#chart-wrap { height: calc(100vh - 230px); min-height: 380px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+#chart-wrap iframe { width: 100%; height: 100%; border: 0; }
+
+/* journal */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px; text-align: center; }
+.stat small { display: block; font-size: 11.5px; color: var(--muted); }
+.stat b { font-size: 17px; }
+.trade { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 6px; font-size: 13px; }
+.trade .t1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.badge { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--panel2); white-space: nowrap; }
+.badge.win { background: rgba(38,166,154,.2); color: var(--buy); } .badge.loss { background: rgba(239,83,80,.2); color: var(--sell); }
+.badge.run { background: rgba(41,98,255,.2); color: #82a8ff; }
+
+/* settings */
+.set { margin-bottom: 12px; }
+[hidden] { display: none !important; }
+.switch { display: flex; justify-content: space-between; align-items: center; min-height: 44px; gap: 12px; }
+.switch input { width: 22px; height: 22px; accent-color: var(--gold); }
+
+/* bottom nav */
+nav { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding-bottom: var(--safe-bot); }
+nav button { min-height: 56px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+nav button svg { width: 22px; height: 22px; }
+nav button.on { color: var(--gold); }
+
+/* AI sheet */
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: flex-end; z-index: 10; }
+.sheet.on { display: flex; }
+.sheet > div { background: var(--panel); width: 100%; border-radius: 16px 16px 0 0; padding: 16px 14px calc(16px + var(--safe-bot)); }
+.sheet h3 { margin: 0 0 6px; }
+.preview { max-width: 100%; max-height: 180px; border-radius: 8px; display: none; margin: 8px 0; }
+.toast { position: fixed; left: 50%; bottom: calc(76px + var(--safe-bot)); transform: translateX(-50%); background: #2b3245; padding: 9px 14px; border-radius: 20px; font-size: 13.5px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; max-width: 90vw; }
+.toast.on { opacity: 1; }
+/* limit orders */
+.sec-title { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 2px 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.sec-title small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.empty { text-align: center; margin: 6px 0; }
+.stars { color: var(--gold); letter-spacing: 1px; font-size: 12px; }
+.lc { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.lc.buy { border-left-color: var(--buy); } .lc.sell { border-left-color: var(--sell); } .lc.gC { opacity: .75; }
+.lc-head { display: flex; align-items: center; gap: 8px; }
+.lc.buy .lc-side { color: var(--buy); } .lc.sell .lc-side { color: var(--sell); }
+.lc-grade { font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--panel2); color: var(--muted); }
+.lc-grade.gA { background: rgba(38,166,154,.18); color: var(--buy); } .lc-grade.gB { background: rgba(240,185,11,.15); color: var(--gold); }
+.lc-dist { margin-left: auto; font-size: 12.5px; color: var(--muted); } .lc-dist.near { color: var(--gold); font-weight: 700; }
+.lc-zone { margin-top: 6px; font-weight: 600; }
+.lc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; text-align: center; }
+.lc-grid div { background: var(--panel2); border-radius: 8px; padding: 5px 2px; }
+.lc-grid small { display: block; font-size: 11px; color: var(--muted); } .lc-grid b { font-size: 14px; }
+.lc-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #c5cad6; } .lc-notes li { margin: 2px 0; }
+.lc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.lc-btns { margin-left: auto; display: flex; gap: 6px; flex: 0 0 auto; } .lc-btns .btn { min-height: 38px; padding: 0 12px; font-size: 13px; }
+.bt-note { font-size: 12.5px; font-style: italic; color: var(--muted); margin: 2px 2px 0; }
+/* detailed analysis */
+.verdict { background: linear-gradient(135deg, rgba(240,185,11,.12), var(--panel) 70%); border-color: rgba(240,185,11,.4); font-size: 14px; }
+.verdict b { color: var(--gold); }
+.ld { display: grid; grid-template-columns: 96px 40px 1fr 54px; gap: 6px; align-items: center; padding: 7px 9px; border-radius: 8px; font-size: 13px; margin-bottom: 3px; }
+.ld.res { background: rgba(239,83,80,.12); } .ld.sup { background: rgba(38,166,154,.12); } .ld.inside { background: rgba(240,185,11,.12); }
+.ld.res .ld-r { color: var(--sell); font-weight: 700; } .ld.sup .ld-r { color: var(--buy); font-weight: 700; } .ld.inside .ld-r { color: var(--gold); font-weight: 700; }
+.ld-src { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-d { text-align: right; color: var(--muted); }
+.ld-now { display: flex; justify-content: space-between; padding: 7px 9px; border: 1px dashed #4a5670; border-radius: 8px; margin-bottom: 3px; font-size: 13px; color: var(--muted); }
+.ld-now b { color: var(--ink); }
+.scn { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 10px; padding: 9px 11px; margin-bottom: 6px; }
+.scn.bull { border-left-color: var(--buy); } .scn.bear { border-left-color: var(--sell); }
+.scn.bull b { color: var(--buy); } .scn.bear b { color: var(--sell); }
+.scn p { margin: 4px 0 0; font-size: 13.5px; color: #c5cad6; }
+.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; }
+.sec summary { padding: 11px 12px; font-weight: 600; cursor: pointer; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.kv .hot { color: var(--gold); }
+.sp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+.sp { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; padding: 2px 0; color: #c5cad6; }
+/* forecast (forecast.js renders the markup) */
+.fc-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; margin-bottom: 10px; }
+.fc-head { background: linear-gradient(135deg, rgba(240,185,11,.1), var(--panel) 70%); border-color: rgba(240,185,11,.4); }
+.fc-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-weight: 700; font-size: 15px; }
+.fc-trust { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 20px; white-space: nowrap; background: var(--panel2); }
+.fc-trust.t-low { color: var(--sell); background: rgba(239,83,80,.14); } .fc-trust.t-mid { color: var(--gold); background: rgba(240,185,11,.14); } .fc-trust.t-good { color: var(--buy); background: rgba(38,166,154,.16); }
+.fc-range { margin: 8px 0 4px; font-size: 14.5px; line-height: 1.5; } .fc-range b { color: var(--gold); }
+.fc-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fc-verdict-txt { margin: 6px 0 4px; font-size: 13.5px; color: #c5cad6; }
+.fc-muted { color: var(--muted); } .fc-src, .fc-legend, .fc-note, .fc-foot { font-size: 12px; margin: 4px 0 0; }
+.fc-foot { margin: 4px 2px 12px; font-style: italic; }
+.fc-fan { width: 100%; height: auto; display: block; }
+.fc-sec { margin: 14px 2px 8px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.fc-tr { display: grid; grid-template-columns: 64px 44px 1fr 1.6fr; gap: 6px; padding: 7px 2px; font-size: 13.5px; align-items: center; }
+.fc-tr + .fc-tr { border-top: 1px solid var(--line); }
+.fc-tr span:nth-child(n+2) { text-align: right; }
+.fc-th { font-size: 11.5px; color: var(--muted); padding-top: 0; }
+.fc-main { color: var(--gold); font-weight: 700; }
+.fc-up { color: var(--buy); } .fc-dn { color: var(--sell); } .fc-hot { color: var(--gold); }
+.fc-race-row { display: grid; grid-template-columns: 92px 1fr; gap: 2px 8px; align-items: center; padding: 5px 0; font-size: 13px; }
+.fc-race-txt { grid-column: 2; font-size: 12px; color: var(--muted); } .fc-race-txt b { color: var(--ink); }
+.fc-bar { display: flex; height: 9px; border-radius: 5px; overflow: hidden; background: var(--panel2); }
+.fc-bar i { display: block; height: 100%; } .fc-bar .w { background: var(--buy); } .fc-bar .l { background: var(--sell); } .fc-bar .o { background: #3a4256; }
+.fc-kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13.5px; }
+.fc-kv + .fc-kv { border-top: 1px solid var(--line); }
+.fc-kv small { font-weight: 400; }
+.fc-mini { display: flex; justify-content: space-between; gap: 8px; background: var(--panel); border: 1px dashed rgba(240,185,11,.5); border-radius: 9px; padding: 7px 10px; font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+.fc-mini span:last-child { color: var(--gold); white-space: nowrap; }
+.fc-wait { text-align: center; padding: 26px 10px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (min-width: 720px) { main { max-width: 640px; margin: 0 auto; width: 100%; } }
+/* v3.9 */
+:root { --bg:#0c1118; --panel:#131b25; --panel2:#1c2734; --line:#253240; --ink:#edf2f8; --muted:#9daec2; --gold:#f4c979; --buy:#52d5b5; --sell:#ff8090; --mx-ink:var(--ink); --mx-up:var(--buy); --mx-down:var(--sell); }
+header { padding:calc(var(--safe-top) + 13px) max(14px, calc(50% - 305px)) 9px; background:var(--bg); }
+.brand { display:grid; grid-template-columns:auto auto; column-gap:8px; row-gap:3px; font-size:16px; color:var(--ink); }
+.brand .dot { width:7px; height:7px; justify-self:center; }
+.brand .dot.ok { background:var(--buy); box-shadow:0 0 0 3px #52d5b517; }
+.brand svg { color:var(--gold); }
+.price { max-width:58%; }
+.price b { font-size:28px; letter-spacing:-.04em; }
+.price small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:11px; margin-top:3px; }
+.tfs { background:var(--panel); padding:3px; border-radius:11px; display:grid; grid-template-columns:repeat(6,1fr); }
+.tfs button { background:none; border:0; font-size:13px; padding:0; min-height:34px; }
+.tfs button.on { background:#f4c9791c; color:var(--gold); }
+main { padding:10px 14px 18px; }
+.pills { display:flex; justify-content:space-between; margin:0 1px 10px; }
+.pill, .pill.warn, .pill.hot { border:0; padding:0; color:var(--muted); background:none; font-size:12px; border-radius:0; }
+.pill.warn a { text-decoration:none; }
+.mtf { gap:0; background:var(--panel); border-radius:10px; overflow:hidden; }
+.mtf div { background:transparent; border-radius:0; padding:7px 10px; }
+.mtf div+div { border-left:1px solid var(--line); }
+.mtf div span { font-size:11px; color:var(--muted); }
+.mtf .flat { color:var(--gold); }
+.signal { border-width:1px; padding:13px 14px 10px; background:linear-gradient(110deg,#1a2431,#131b25); }
+.signal.buy, .signal.sell { border-width:1px; }
+.sig-head { align-items:center; }
+.sig-head h2 { font-size:18px; letter-spacing:-.02em; }
+.pattern { font-weight:500; font-size:12px; color:var(--muted); }
+.conf { color:var(--muted); font-size:11px; }
+.reasons { color:#c9d4e0; font-size:13px; }
+.actions { gap:5px; margin-bottom:10px; }
+.actions .btn,.lc .btn { min-height:39px; background:var(--panel2); font-size:12px; color:var(--ink); padding-inline:5px; }
+.btn.primary { color:#111821; background:var(--gold); }
+.levels { display:grid; grid-template-columns:1fr 1fr; gap:7px; border:0; padding:0; background:none; }
+.levels .row { font-size:11px; background:var(--panel); border:1px solid var(--line); border-radius:10px; display:block; padding:8px 10px; color:var(--muted); }
+.levels .row > span:first-child { white-space:nowrap; display:block; overflow:hidden; text-overflow:ellipsis; }
+.levels p { grid-column:1/-1; }
+.levels .row .v { display:flex; align-items:baseline; flex-wrap:wrap; gap:5px; margin-top:3px; }
+.levels .row .v small { font-size:10px; }
+.levels .lotc { font-size:10px; }
+.levels .v { font-size:15px; }
+.levels .v small { font-size:11px; display:block; text-align:right; color:var(--muted); font-weight:400; }
+.levels p { font-size:11px; }
+.fc-mini { background:transparent; border:0; padding:4px 1px; color:var(--muted); font-size:12px; }
+.fc-mini span:last-child { color:var(--gold); }
+.lc-head { flex-wrap:wrap; gap:4px 8px; }
+.lc-grade { font-size:11px; }
+.lc-zone { font-size:13px; }
+.lc .lc-btns button { padding-inline:15px; }
+.lc-grid b { font-size:13px; }
+.lot { gap:10px; flex-wrap:wrap; }
+nav button { font-size:11px; }
+nav button.on { box-shadow:inset 0 2px var(--gold); background:linear-gradient(#f4c9790e,transparent); }
+.syncing :is(.mx-trace,.mx-reason,.pattern,.conf,.top-mtf,.mx-values,.mx-detail,.mx-limit,.fc-mini,.foot,#b-save,#b-copy,#b-zalo) { display:none; }
+@media (max-width:365px) { main {padding-inline:9px} .price b {font-size:24px} .levels .v {font-size:13px} .lc {padding:8px} }
+ .mx-line { width:100%; display:grid; grid-template-columns:.76fr 1fr 1.14fr 1.14fr; background:none; align-items:center; text-align:right; font:inherit; font-size:12px; font-variant-numeric:tabular-nums; color:var(--muted); border:0; border-top:1px solid var(--line); padding:8px 10px; gap:3px; min-height:36px; }
+ .mx-line > :first-child { text-align:left; }
+ .mx-line b { color:var(--mx-ink); }
+ .mx-line[aria-pressed="true"] { background:rgba(240,198,116,.095); box-shadow:inset 3px 0 var(--gold); }
+ .mx-line[aria-pressed="true"] b { color:var(--gold); }
+ .mx-line:hover { background-color:rgba(130,157,203,.1); }
+ .mx-label { border:0; font-size:11px; min-height:29px; }
+ .mx-BUY { color:var(--mx-up); }
+ .mx-SELL { color:var(--mx-down); }
+ .mx-saved { padding:8px 10px; font-size:12px; color:var(--gold); border-top:1px solid var(--line); }
+ .mx-board { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+ .mx-range { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:11px; font-weight:500; font-variant-numeric:tabular-nums; }
+ .mx-trace svg { display:block; width:100%; height:48px; }
+ .mx-trace:not(:empty) { margin:4px 2px 9px; }
+ .mx-fold { border-top:1px solid var(--line); margin:9px 0; color:var(--muted); }
+ .mx-fold > summary { list-style:none; font-size:13px; padding:9px 2px; font-weight:600; cursor:pointer; }
+ .mx-fold > summary::after { content:"＋"; float:right; color:var(--gold); }
+ .mx-fold[open] > summary::after { content:"−"; }
+ .mx-fold > summary::-webkit-details-marker { display:none; }
+ .mx-fold[open] { color:var(--mx-ink); }
+ .mx-title { display:flex; justify-content:space-between; align-items:baseline; margin:14px 1px 7px; color:var(--mx-ink); font-weight:650; font-size:14px; }
+ .mx-title small { font-weight:400; color:var(--muted); font-size:11px; }
+ .mx-cap { color:var(--muted); font-size:11px; font-weight:500; letter-spacing:.02em; }
+ .mx-age { font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--muted); font-size:11px; font-weight:500; }
+ .mx-caption { margin:5px 0 0; color:var(--muted); font-size:11px; }
+ .mx-reason { border-top:1px solid var(--line); margin-top:8px; }
+ .mx-reason summary { color:var(--muted); font-size:12px; padding-top:7px; cursor:pointer; }
+ .mx-line:focus-visible, .mx-fold summary:focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
+ .mx-trace:empty { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m3 17 5-10h8l5 10zM7 17l4-7h6"/></svg>XAU / USD<span class="dot" id="dot"></span><span class="mx-age" id="quote-age">Kết nối</span></div>
+    <div class="price"><b class="num" id="price">--.--</b><small id="feed">Đang kết nối…</small></div>
+  </div>
+  <div class="tfs" id="tfs"></div>
+</header>
+
+<main>
+  <!-- ANALYSIS -->
+  <section class="view on syncing" id="v-analysis">
+    <p><a class="btn" style="color:var(--ink)" href="btc.html">Chuyển sang BTC/USD</a></p>
+    <div class="warnbox" id="warn"></div>
+    <div id="mx-trace" class="mx-trace"></div>
+    <div class="pills">
+      <div class="pill" id="kz">🕒 Phiên…</div>
+      <div class="pill warn"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Lịch kinh tế ↗</a></div>
+    </div>
+
+    <div class="mtf top-mtf"><div><span>H4</span><b id="h4">--</b></div><div><span>H1</span><b id="h1">--</b></div><div><span id="ltf-name">M5</span><b id="ltf">--</b></div></div>
+    <div class="fc-mini" id="fc-mini" hidden><span id="fc-mini-txt"></span><span>Dự báo ›</span></div>
+
+    <div class="card signal" id="sig">
+      <div class="sig-head"><h2 id="sig-text">Đang tải dữ liệu…</h2><span class="conf" id="conf">--%</span></div>
+      <div class="pattern" id="pattern"></div>
+      <details class="mx-reason"><summary>Cơ sở tín hiệu</summary><ul class="reasons" id="reasons"></ul></details>
+    </div>
+
+    <details class="mx-fold mx-values" id="levels-fold"><summary id="levels-label">Mức tham khảo</summary>
+    <div class="card levels">
+      <div class="row"><span id="entry-l">Entry</span><span class="v entry num" id="entry">--</span></div>
+      <div class="row"><span>Stop Loss</span><span class="v sl num" id="sl">--</span></div>
+      <div class="row"><span>TP1 <span id="tp1-rr"></span> <b class="lotc num" id="lot1">--</b></span><span class="v tp num" id="tp1">--</span></div>
+      <div class="row"><span>TP2 <span id="tp2-rr"></span> <b class="lotc num" id="lot2">--</b></span><span class="v tp num" id="tp2">--</span></div>
+      <p class="muted small" style="margin:6px 0 0">Vào 2 lệnh cùng Entry, cùng SL. Lệnh 1 chốt → dời SL lệnh 2 về Entry.</p>
+    </div>
+
+    </details>
+    <details class="mx-fold mx-values"><summary>Vốn và khối lượng</summary><div class="card">
+      <div class="inputs">
+        <div><label for="cap">Vốn ($)</label><input type="number" id="cap" min="10" step="50" inputmode="decimal"></div>
+        <div><label for="risk">Rủi ro / lệnh (%)</label><input type="number" id="risk" min="0.1" max="20" step="0.1" inputmode="decimal"></div>
+      </div>
+      <div class="lot"><span id="risk-usd">Rủi ro: $--</span><span>Khối lượng: <b class="num" id="lot">-- lot</b></span></div>
+    </div>
+
+    </details>
+    <div class="actions">
+      <button class="btn primary" id="b-scan">Quét</button>
+      <button class="btn ai" id="b-ai">AI</button>
+      <button class="btn save" id="b-save">Lưu</button>
+      <button class="btn" id="b-copy">Copy</button>
+      <button class="btn zalo" id="b-zalo">Zalo</button>
+    </div>
+
+    <p class="native-only" hidden><a href="xaupro://open-mt5" class="btn" style="display:block;text-align:center;line-height:44px;color:var(--ink);text-decoration:none">Mở MetaTrader 5</a><small class="muted">Tín hiệu còn hiệu lực sẽ được sao chép khi mở MT5.</small></p>
+    <div class="mx-title">Đa khung <small>Chạm để xem từng khung</small></div>
+    <div id="mx-board" class="mx-board"></div>
+    <p class="mx-caption">✓ Đã lưu · Giá LIMIT là vùng tham khảo</p>
+    <div class="mx-limit"><div class="mx-title">Chi tiết LIMIT <small id="mx-tf">M5</small></div>
+    <div id="limits"><p class="muted small empty">Đang tính vùng…</p></div>
+    <p class="bt-note" id="limit-bt"></p>
+
+    </div><details class="mx-fold mx-detail"><summary>Phân tích chi tiết</summary>
+    <div class="card verdict" id="verdict">--</div>
+    <div class="sec-title"><span>Bậc thang hỗ trợ / kháng cự</span></div>
+    <div id="ladder"></div>
+    <div class="sec-title"><span>Kịch bản</span></div>
+    <div id="scenarios"></div>
+    <div id="sections" style="margin-top:10px"></div>
+
+    <div class="sec-title"><span>SMC</span></div>
+    <div class="card">
+      <div class="smc">
+        <span class="muted">POI</span><span id="poi">--</span>
+        <span class="muted">Bull OB</span><span class="bull num" id="bob">--</span>
+        <span class="muted">Bear OB</span><span class="bear num" id="beob">--</span>
+        <span class="muted">Bull FVG</span><span class="bull num" id="bfvg">--</span>
+        <span class="muted">Bear FVG</span><span class="bear num" id="befvg">--</span>
+        <span class="muted">Asian H/L</span><span class="num" id="asian">--</span>
+        <span class="muted">Sweep</span><span id="sweep">--</span>
+      </div>
+    </div>
+
+    </details><div class="foot" id="updated">--</div>
+  </section>
+
+  <!-- CHART -->
+  <section class="view" id="v-chart">
+    <div id="chart-wrap"></div>
+    <p class="foot">Biểu đồ OANDA:XAUUSD từ TradingView. Tín hiệu của app tính trên dữ liệu XAUUSDT Binance đã hiệu chỉnh về XAU/USD (xem Cài đặt).</p>
+  </section>
+
+  <!-- FORECAST -->
+  <section class="view" id="v-forecast">
+    <div id="fc-body"><div class="fc-card fc-wait muted">Mở tab này để app đọc dữ liệu quá khứ và dự báo.</div></div>
+    <button class="btn primary" id="b-fc" style="width:100%">🔄 Tải lại dữ liệu &amp; dự báo</button>
+    <p class="foot">Lần đầu tải 1-2 tháng nến (tùy khung), sau đó chỉ tải thêm nến mới.</p>
+  </section>
+
+  <!-- JOURNAL -->
+  <section class="view" id="v-journal"><div class="card" id="study-demo"></div>
+    <div class="stats">
+      <div class="stat"><small>Đóng/Tổng</small><b class="num" id="st-total">0</b></div>
+      <div class="stat"><small>Win (TP1)</small><b class="num up" id="st-wr1">0%</b></div>
+      <div class="stat"><small>Đạt TP2</small><b class="num up" id="st-wr2">0%</b></div>
+      <div class="stat"><small>R trước phí</small><b class="num" id="st-r">0R</b></div>
+    </div>
+    <div class="row small muted"><span>Winrate tính trên kèo đã đóng · <b id="day-loss"></b></span><button class="btn" id="b-clear" style="min-height:36px;padding:0 12px">Xóa lịch sử</button></div>
+    <p id="m5-stats" class="small muted"></p>
+    <div id="journal"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="v-settings">
+    <div class="card">
+      <div class="set"><label for="td-key">TwelveData API key (tuỳ chọn, không cần: để trống app tự hiệu chỉnh giá)</label><input type="password" id="td-key" autocomplete="off" placeholder="Để trống nếu không có"></div>
+      <div class="set"><label for="gm-key">Gemini API key (cho nút ✨ AI)</label><input type="password" id="gm-key" autocomplete="off" placeholder="AIza… hoặc AQ.…"></div>
+      <div class="set"><label for="gm-model">Model Gemini</label><input type="text" id="gm-model" list="gm-models" autocomplete="off" placeholder="Để trống = tự chọn model mới nhất">
+        <datalist id="gm-models"><option value="gemini-flash-latest"><option value="gemini-flash-lite-latest"><option value="gemini-3.5-flash-lite"></datalist></div>
+      <div class="set" style="display:none"><label for="slm">Hệ số ATR cho Stop Loss (luật cũ)</label>
+        <select id="slm"><option value="1">1.0x ATR</option><option value="1.5">1.5x ATR</option><option value="2">2.0x ATR</option></select></div>
+    </div>
+    <div class="card">
+      <label class="switch"><span>Price Action + xác nhận SMC cùng chiều</span><input type="checkbox" id="o-pa-smc"></label>
+      <div class="switch" style="display:none"><span>Bộ lọc SMC (luật cũ)</span><input type="checkbox" id="o-smc"></div>
+      <div class="switch"><span>Chỉ 1 kèo cùng lúc (có lệnh đang chờ/chạy thì không báo kèo mới)</span><input type="checkbox" id="o-one"></div>
+      <label class="switch"><span>Chi phí khứ hồi ước tính (USD/oz, gồm spread, phí và trượt giá)</span><input id="cost-usd" type="number" min="0" step="0.01" value="0.50"></label>
+      <div class="switch"><span>Nghỉ sau số lệnh thua trong ngày (0 = tắt). Backtest: 2 lệnh giảm sụt vốn tối đa một nửa</span><input type="number" id="maxloss" min="0" max="10" step="1" inputmode="numeric" style="width:56px"></div>
+      <div class="switch"><span>Tự lưu kèo mới vào Thống kê</span><input type="checkbox" id="o-autolog"></div>
+      <div class="switch"><span>Chuông + rung khi có kèo / chạm TP-SL</span><input type="checkbox" id="o-sound"></div>
+      <div class="switch"><span>Thông báo hệ thống</span><button class="btn" id="b-notify" style="min-height:38px;padding:0 12px">Cho phép</button></div>
+      <div class="switch"><span>Giữ màn hình sáng (app phải mở để báo)</span><input type="checkbox" id="o-wake"></div>
+      <div class="switch native-only" hidden><span>Chạy nền: vẫn báo kèo / TP-SL khi tắt màn hình<br><span class="muted small">Hiện 1 thông báo cố định "Đang theo dõi". Tốn pin hơn.</span></span><input type="checkbox" id="o-bg"></div>
+      <div class="switch native-only" hidden><span>Tắt tối ưu pin cho app<br><span class="muted small">Nên bật nếu điện thoại hay tự tắt app chạy nền</span></span><button class="btn" id="b-battery" style="min-height:38px;padding:0 12px">Mở cài đặt</button></div>
+    </div>
+    <div class="card">
+      <div class="set"><label for="zl-token">Zalo Bot Token (gửi kèo về Zalo của bạn)</label><input type="password" id="zl-token" autocomplete="off" placeholder="123456789:abc...">
+        <p class="muted small" style="margin:4px 0 0">Trong Zalo: tìm "Zalo Bot Manager" → Tạo bot → Zalo gửi token cho bạn. Nhắn 1 tin bất kỳ cho bot vừa tạo, rồi bấm "Lấy ID".</p></div>
+      <div class="set"><label for="zl-chat">Chat ID nhận tin</label>
+        <div class="inline"><input type="text" id="zl-chat" autocomplete="off" placeholder="Bấm Lấy ID"><button class="btn" id="b-zl-find">Lấy ID</button><button class="btn" id="b-zl-test">Gửi thử</button></div>
+        <p class="muted small" id="zl-status" style="margin:4px 0 0"></p></div>
+      <div class="switch"><span>Tự gửi qua Zalo: kèo mới, giá chạm vùng lệnh chờ, khớp / TP / SL</span><input type="checkbox" id="o-zalo"></div>
+    </div>
+    <button class="btn primary" id="b-savecfg" style="width:100%">Lưu cấu hình</button>
+    <div class="card small muted" style="margin-top:10px">
+      <p style="margin-top:0"><b>Nguồn dữ liệu:</b> hợp đồng vàng XAUUSDT (Binance) real-time, đã bỏ nến cuối tuần, nến H4 theo giờ New York như TradingView. Giá được hiệu chỉnh mỗi 30 giây theo báo giá XAU/USD spot (Swissquote), báo giá cũ bị loại. So với OANDA trên TradingView thường chỉ lệch vài chục cent; mỗi sàn vẫn có giá hơi khác nhau nên hãy đối chiếu trước khi đặt lệnh.</p>
+      <p><b>Lịch tin:</b> trình duyệt chặn tải lịch ForexFactory, nên app không tự khóa lệnh khi có tin đỏ. Hãy tự kiểm tra lịch.</p>
+      <p style="margin-bottom:0"><b>Cảnh báo:</b> <span class="web-only">điện thoại tạm dừng app khi tắt màn hình/chuyển app, nên chỉ báo khi app đang mở.</span><span class="native-only" hidden>muốn được báo khi tắt màn hình, bật "Chạy nền" ở trên và đừng vuốt tắt app khỏi đa nhiệm (bấm nút Home để thoát).</span> PA M5 · TP1 1R · ATR từ $2 đến dưới $5. Chi phí ước tính từ 0,10R sẽ chặn tín hiệu mới. Chưa tính trượt giá. Quá khứ không đảm bảo tương lai. Không phải lời khuyên đầu tư.</p>
+    </div>
+  </section>
+</main>
+
+<nav id="nav">
+  <button class="on" data-v="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>Phân tích</button>
+  <button data-v="chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-6 4 4 8-9"/></svg>Biểu đồ</button>
+  <button data-v="forecast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 3 4-6"/><path d="M17 8l4-3M17 8v5l4 3" stroke-dasharray="2 2"/></svg>Dự báo</button>
+  <button data-v="journal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Thống kê</button>
+  <button data-v="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5.9z"/></svg>Cài đặt</button>
+</nav>
+
+<div class="sheet" id="ai-sheet"><div>
+  <h3>✨ Phân tích AI (Gemini)</h3>
+  <p class="small muted" style="margin:0 0 8px">Tuỳ chọn: chọn ảnh chụp màn hình biểu đồ (từ app TradingView) để AI đọc thêm trendline / vùng giá bạn vẽ.</p>
+  <input type="file" id="ai-file" accept="image/*">
+  <img class="preview" id="ai-preview" alt="Ảnh biểu đồ đã chọn">
+  <div class="actions" style="grid-template-columns:1fr 1fr;margin-top:10px">
+    <button class="btn" id="ai-cancel">Đóng</button>
+    <button class="btn ai" id="ai-run">Phân tích</button>
+  </div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script src="lib/shared.js"></script>
+<script src="lib/pa.js"></script>
+<script src="lib/engine.js"></script>
+<script src="lib/broker.js"></script>
+<script src="lib/demo.js"></script>
+<script src="lib/market.js"></script>
+<script src="lib/forecast.js"></script>
+<script src="lib/gemini.js"></script>
+<script src="lib/zalo.js"></script>
+<script src="lib/config.local.js" onerror="this.remove()"></script>
+<script src="app.js"></script>
+</body>
+</html>

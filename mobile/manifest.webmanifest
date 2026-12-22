@@ -1,0 +1,16 @@
+{
+  "name": "XAU Pro Analyzer",
+  "short_name": "XAU Pro",
+  "description": "Phân tích XAUUSD theo SMC (H4 + khung vào lệnh), thống kê winrate, cảnh báo TP/SL.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1218",
+  "theme_color": "#0f1218",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

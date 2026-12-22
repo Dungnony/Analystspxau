@@ -1,0 +1,10 @@
+# Android build output and the local signing key (back the key up: updates need it)
+android/build/
+mobile/lib/
+debug.log
+dist/
+android/*.keystore
+
+# Personal keys/tokens (Zalo bot token): never commit
+config.local.js
+mobile/lib/config.local.js

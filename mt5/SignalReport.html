@@ -1,0 +1,43 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nhật ký cảnh báo MT5 · XAU Pro</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;background:#101820;color:#e8eff4;margin:0}main{max-width:1400px;margin:auto;padding:24px}h1{font-size:1.6rem}label{display:block;margin:12px 0}input,button{font:inherit}button{background:#ffce79;color:#222;border:0;border-radius:6px;padding:8px 16px}section{overflow-x:auto}table{border-collapse:collapse;white-space:nowrap;font-size:.9rem}td,th{text-align:left;padding:8px;border-bottom:1px solid #475361}small{color:#b7c8d6}
+</style><main><h1>Nhật ký cảnh báo MT5</h1>
+<form id="form"><label>Cảnh báo EA · có thể chọn nhiều CSV <input id="signals" type="file" multiple required accept=".csv"></label>
+<label>Lịch sử khớp từ XauProExport <input id="deals" type="file" accept=".csv"></label>
+<label>Múi giờ máy chủ khi khớp <input id="zone" placeholder="+02:00" size="8"></label>
+<label><input id="legacy" type="checkbox"> Tôi xác nhận file lịch sử bản cũ thuộc đúng tài khoản, máy chủ và mã vàng.</label>
+<button>Xem báo cáo</button></form>
+<p id="summary" role="status"></p><section><table><thead><tr>
+<th>Giờ cảnh báo (giờ máy)</th><th>Chiều</th><th>Mẫu PA / SMC</th><th>Lịch sử</th><th>Bid / Ask</th><th>Spread</th><th>Entry / SL</th><th>TP1 / TP2</th><th>Hiệu lực đến</th><th>Đối chiếu</th><th>Khớp vào / ra TB</th><th>Lệch vào USD/oz</th><th>R sau commission</th>
+</tr></thead><tbody id="body"></tbody></table></section><p><small>Lệch vào dương là khớp bất lợi. “Hết hạn, chưa ghép” chỉ mô tả dữ liệu đã nhập. Lịch sử chỉ gồm vị thế đã đóng. R tính từ giá khớp và commission USD, chưa cộng swap hoặc phí hạch toán riêng.</small></p><pre id="errors"></pre></main>
+<script src="../broker.js"></script><script src="signal-report.js"></script><script>
+const el=id=>document.getElementById(id);
+el("form").onsubmit=async event=>{
+  event.preventDefault();
+  const button=event.currentTarget.querySelector("button");button.disabled=true;
+  el("body").replaceChildren();el("errors").textContent="";el("summary").textContent="";
+  try{
+    const signals=[];
+    for(const file of el("signals").files)signals.push(XauSignalReport.readSignal(await file.text()));
+    const file=el("deals").files[0],text=file?await file.text():"";
+    if(file && !text.trim())throw Error("File lịch sử rỗng.");
+    const {rows,errors}=XauSignalReport.compare(signals,text,el("zone").value.trim(),el("legacy").checked);
+    let matched=0,priced=0,wins=0,sum=0;
+    for(const r of rows){
+      const b=r.broker,d=r.side==="BUY"?1:-1,price=v=>v.toFixed(2);
+      const net=b && Number.isFinite(b.fee)?(d*(b.exitAverage-b.fill)-b.fee)/Math.abs(r.entry-r.sl):null;
+      if(b)matched++;
+      if(net!==null){priced++;sum+=net;if(net>0)wins++;}
+      const expiry=r.legs[0].expiresAt;
+      const state=b?"Ticket "+r.imports.map(x=>x.id).join(", "):Date.now()>=expiry?"Hết hạn, chưa ghép":"Đang hiệu lực, chưa ghép";
+      const tr=el("body").insertRow();
+      for(const cell of [new Date(r.at).toLocaleString("vi-VN"),r.side,r.pattern+" / "+r.smc,r.sample+" ("+r.rate+")",price(r.bid)+" / "+price(r.ask),
+        price(r.spread),price(r.entry)+" / "+price(r.sl),price(r.tp1)+" / "+price(r.tp2),new Date(expiry).toLocaleString("vi-VN"),state,
+        b?price(b.fill)+" / "+price(b.exitAverage):"—",b?price(d*(b.fill-r.entry)):"—",net===null?"—":net.toFixed(3)])tr.insertCell().textContent=cell;
+    }
+    el("summary").textContent=matched+"/"+rows.length+" cảnh báo ghép được · đủ commission "+priced+(priced?" · có lãi "+wins+"/"+priced+" · TB "+(sum/priced).toFixed(3)+"R":"");
+    el("errors").textContent=errors.join("\n");
+  }catch(e){el("summary").textContent=e.message;}finally{button.disabled=false;}
+};
+</script></html>
